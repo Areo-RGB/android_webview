@@ -1,6 +1,7 @@
 package com.example.webviewlite;
 
 import android.app.Activity;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.TextUtils;
@@ -16,6 +17,9 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,9 +28,13 @@ public class MainActivity extends Activity {
     // Hardcoded start page.
     private static final String START_URL = "https://aistudio.google.com/apps?source=user&tag=recently-viewed";
 
+    private static final String PREFS = "webviewlite";
+    private static final String KEY_PINNED = "pinned_tabs";
+
     private static class Tab {
         WebView web;
         String title = "New Tab";
+        boolean pinned;
         LinearLayout chip;
         TextView label;
     }
@@ -61,7 +69,7 @@ public class MainActivity extends Activity {
 
         setContentView(root);
 
-        addTab(START_URL);
+        restoreTabs();
     }
 
     private int dp(int v) {
@@ -89,7 +97,7 @@ public class MainActivity extends Activity {
             @Override
             public void onReceivedTitle(WebView view, String title) {
                 tab.title = (title == null || title.isEmpty()) ? "New Tab" : title;
-                if (tab.label != null) tab.label.setText(tab.title);
+                if (tab.label != null) updateChip(tab);
             }
         });
 
@@ -107,6 +115,8 @@ public class MainActivity extends Activity {
         tab.label.setTextSize(13);
         tab.label.setLayoutParams(new LinearLayout.LayoutParams(dp(120), ViewGroup.LayoutParams.WRAP_CONTENT));
         tab.label.setOnClickListener(v -> selectTab(tabs.indexOf(tab)));
+        tab.label.setOnLongClickListener(v -> { togglePin(tab); return true; });
+        updateChip(tab);
         tab.chip.addView(tab.label);
 
         TextView close = new TextView(this);
@@ -141,6 +151,70 @@ public class MainActivity extends Activity {
         return tab;
     }
 
+    // Only pinned tabs survive a restart; unpinned tabs are in-memory only.
+    private void restoreTabs() {
+        List<String[]> pinned = loadPinned();
+        if (pinned.isEmpty()) {
+            addTab(START_URL);
+            return;
+        }
+        for (String[] p : pinned) {
+            Tab t = addTab(p[0]);
+            t.pinned = true;
+            if (p[1] != null && !p[1].isEmpty()) t.title = p[1];
+            updateChip(t);
+        }
+        selectTab(0);
+    }
+
+    private void togglePin(Tab tab) {
+        tab.pinned = !tab.pinned;
+        updateChip(tab);
+        renderTabs();
+        savePinned();
+    }
+
+    private void updateChip(Tab tab) {
+        tab.label.setText((tab.pinned ? "\uD83D\uDCCC " : "") + tab.title);
+        tab.label.setContentDescription(tab.pinned
+                ? "Pinned tab. Long press to unpin"
+                : "Tab. Long press to pin");
+    }
+
+    private void savePinned() {
+        try {
+            JSONArray arr = new JSONArray();
+            for (Tab t : tabs) {
+                if (!t.pinned) continue;
+                String url = t.web.getUrl();
+                if (url == null || url.isEmpty()) url = START_URL;
+                JSONObject o = new JSONObject();
+                o.put("url", url);
+                o.put("title", t.title);
+                arr.put(o);
+            }
+            SharedPreferences prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+            prefs.edit().putString(KEY_PINNED, arr.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private List<String[]> loadPinned() {
+        List<String[]> result = new ArrayList<>();
+        try {
+            String json = getSharedPreferences(PREFS, MODE_PRIVATE).getString(KEY_PINNED, null);
+            if (json == null) return result;
+            JSONArray arr = new JSONArray(json);
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                String url = o.optString("url", "");
+                if (!url.isEmpty()) result.add(new String[]{url, o.optString("title", "")});
+            }
+        } catch (Exception ignored) {
+        }
+        return result;
+    }
+
     private void selectTab(int index) {
         if (index < 0 || index >= tabs.size()) return;
         current = index;
@@ -165,6 +239,7 @@ public class MainActivity extends Activity {
         tabBar.removeView(tab.chip);
         if (tab.web.getParent() != null) content.removeView(tab.web);
         tab.web.destroy();
+        savePinned();
         if (tabs.isEmpty()) {
             finish();
             return;
@@ -178,7 +253,8 @@ public class MainActivity extends Activity {
         for (int i = 0; i < tabs.size(); i++) {
             Tab t = tabs.get(i);
             boolean selected = i == current;
-            t.chip.setBackgroundColor(selected ? 0xFFFFFFFF : 0x00000000);
+            t.chip.setBackgroundColor(selected ? 0xFFFFFFFF
+                    : (t.pinned ? 0xFFDADCE0 : 0x00000000));
             t.label.setTypeface(null, selected ? Typeface.BOLD : Typeface.NORMAL);
         }
     }
@@ -196,6 +272,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        savePinned();
         Tab tab = currentTab();
         if (tab != null) tab.web.onPause();
         super.onPause();
