@@ -1,29 +1,37 @@
-# Minimal Android WebView
+# Android WebView Lite
 
-A tiny **Java-only** Android WebView shell. No Kotlin, AndroidX, Compose, Capacitor, Flutter, or .NET runtime.
+The lightest possible Android WebView app: one Java `Activity`, no Gradle,
+no AndroidX/Kotlin, no resources. The system WebView provides the browser
+engine, so the APK is ~13 KB.
 
-## Set your website
+Hardcoded URL (`START_URL` in `src/com/example/webviewlite/MainActivity.java`):
 
-Edit `app/build.gradle` and replace `https://example.com` in the `buildConfigField 'String', 'WEB_URL', ...` line with your HTTPS site URL.
+```
+https://aistudio.google.com/apps?source=user&tag=recently-viewed
+```
 
 ## Build
 
-Open the repository in Android Studio (JDK 17, Android SDK 35) and build the app, or run with installed Gradle 8.9:
+Requires JDK 17 and Android SDK 35 (`build-tools;35.0.0`). No Gradle needed —
+`build.sh` runs `aapt2` (manifest only) + `javac` + `d8` + `zipalign` +
+`apksigner` directly:
 
 ```bash
-gradle :app:assembleDebug
+./build.sh        # outputs WebViewLite.apk, signed with the debug key
 ```
 
-Debug APK: `app/build/outputs/apk/debug/app-debug.apk`
+A prebuilt signed `WebViewLite.apk` is committed in this repo, and GitHub
+Actions builds/uploads one on every push to `main`.
 
-GitHub Actions also builds a downloadable debug APK for every push to `main`.
+## Install
+
+```bash
+adb install -r WebViewLite.apk
+```
 
 ## Notes
 
-- JavaScript and DOM storage are enabled.
-- Android system WebView provides the browser engine.
-- Cleartext HTTP is disabled; use an HTTPS URL.
+- JavaScript and DOM storage are enabled; all navigation stays in the WebView.
 - Back navigates WebView history.
-- The example URL is a placeholder, not your actual app.
-- Debug APKs are for testing; sign a release APK with your own key for distribution.
-- Web content still determines most runtime performance.
+- minSdk 23, targetSdk 35. Cleartext (`usesCleartextTraffic`) is allowed.
+- To load a different site, edit `START_URL` and rebuild.
