@@ -32,6 +32,8 @@ adb install -r WebViewLite.apk
 ## Notes
 
 - JavaScript and DOM storage are enabled; all navigation stays in the WebView.
-- Back navigates WebView history.
+- Tabs: tap `+` in the tab bar to open a new tab (loads the hardcoded URL),
+  tap a tab title to switch, tap `×` to close it. Closing the last tab exits.
+- Back navigates the current tab's WebView history.
 - minSdk 23, targetSdk 35. Cleartext (`usesCleartextTraffic`) is allowed.
 - To load a different site, edit `START_URL` and rebuild.
